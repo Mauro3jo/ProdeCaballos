@@ -47,8 +47,5 @@ jobs:
       - run: npm run build
       - run: php artisan test
       - run: node tests/export-smoke.mjs
-      # ExcelJS 4.4.0 still depends on affected unzipper and uuid versions.
-      # Keep the full audit visible while a compatible remediation is pending.
-      - name: Report npm dependency vulnerabilities
-        run: npm audit --audit-level=high
-        continue-on-error: true
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=low
