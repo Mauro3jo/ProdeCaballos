@@ -105,7 +105,8 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import ExcelJS from 'exceljs'
+import { downloadFormulariosXlsx } from './lib/downloadFormulariosXlsx.js'
+import { buildFormulariosRows } from './lib/formulariosExport.js'
 import jsPDF from 'jspdf'
 import './ModalFormulariosUsuarios.css'
 
@@ -208,71 +209,8 @@ function ordenarPor(columna) {
 
 // Exportar Excel con colores (y numeración de suplentes IGUAL al PDF)
 async function exportarExcel() {
-  const workbook = new ExcelJS.Workbook()
-  const sheet = workbook.addWorksheet("Formularios")
-
-  const headers = [
-    "Nombre", "Alias", "Alias Admin", "Celular",
-    "Forma de Pago", "Precio Pagado", "Fecha",
-    ...carreras.value.map(c => c.nombre),
-    "Resultado Total"
-  ]
-  sheet.addRow(headers)
-
-  // ordenar primero por cantidad de ganadores, luego alfabético
-  const ordenados = [...formulariosFiltrados.value].sort((a, b) => {
-    const victoriasA = a.pronosticos.filter(p => p.resultado === 'ganador').length
-    const victoriasB = b.pronosticos.filter(p => p.resultado === 'ganador').length
-    if (victoriasA !== victoriasB) return victoriasB - victoriasA
-    return a.nombre.localeCompare(b.nombre)
-  })
-
-  ordenados.forEach(f => {
-    let victorias = 0
-    const rowData = [
-      f.nombre,
-      f.alias,
-      f.alias_admin || '-',
-      f.celular,
-      f.forma_pago,
-      f.preciopagado ? ('$' + parseInt(f.preciopagado).toLocaleString('es-AR')) : '-',
-      formatearFecha(f.created_at)
-    ]
-    const row = sheet.addRow(rowData)
-
-    // === NUMERACIÓN IGUAL AL PDF ===
-    const suplentesOrdenados = f.pronosticos
-      .filter(p => p.es_suplente)
-      .sort((a, b) => a.carrera_id - b.carrera_id)
-
-    carreras.value.forEach((carrera, idx) => {
-      const p = f.pronosticos.find(pr => pr.carrera_id === carrera.id)
-      const cell = row.getCell(8 + idx)
-      if (p) {
-        let text = `${p.caballo_nombre} ${p.posicion ? '(Pos ' + p.posicion + ')' : ''}`
-        if (p.es_suplente) {
-          const nro = suplentesOrdenados.findIndex(s => s.carrera_id === p.carrera_id) + 1
-          text += ` (Suplente ${nro})`
-        }
-        cell.value = text
-        if (p.resultado === 'ganador') {
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF00FF00" } }
-          victorias++
-        } else if (p.resultado === 'perdedor') {
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFF0000" } }
-        }
-      }
-    })
-
-    row.getCell(headers.length).value = victorias
-  })
-
-  const buf = await workbook.xlsx.writeBuffer()
-  const blob = new Blob([buf])
-  const link = document.createElement("a")
-  link.href = URL.createObjectURL(blob)
-  link.download = `formularios_prode_${prodeId}.xlsx`
-  link.click()
+  const rows = buildFormulariosRows(formulariosFiltrados.value, carreras.value, formatearFecha)
+  await downloadFormulariosXlsx(rows, prodeId)
 }
 
 // PDF + WhatsApp igual que antes
