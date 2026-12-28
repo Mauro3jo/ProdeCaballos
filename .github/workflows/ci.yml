@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ProdeCaballos
+    env:
+      APP_ENV: testing
+      APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.2'
+          extensions: mbstring, dom, curl, sqlite3, pdo_sqlite, zip
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ProdeCaballos/package-lock.json
+      - run: composer install --no-scripts --no-interaction --prefer-dist --no-progress
+      - run: composer audit --locked
+      - run: php artisan package:discover
+      - run: npm ci
+      - run: npm run build
+      - run: php artisan test
+      - run: node tests/export-smoke.mjs
+      # ExcelJS 4.4.0 still depends on affected unzipper and uuid versions.
+      # Keep the full audit visible while a compatible remediation is pending.
+      - name: Report npm dependency vulnerabilities
+        run: npm audit --audit-level=high
+        continue-on-error: true
